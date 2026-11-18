@@ -28,6 +28,9 @@ public class BqToPgDialect extends PostgresqlSqlDialect {
     public static final Context DEFAULT_CONTEXT = PostgresqlSqlDialect.DEFAULT_CONTEXT;
     public static final BqToPgDialect INSTANCE = new BqToPgDialect(DEFAULT_CONTEXT);
 
+    /** Marker function produced by {@link Bq2Psql} for {@code expr AT TIME ZONE tz}, which Calcite cannot parse. */
+    static final String AT_TIME_ZONE = "BQ_AT_TIME_ZONE";
+
     private static final Set<String> JSON_AS_JSON = Set.of("JSON_EXTRACT", "JSON_QUERY");
     private static final Set<String> JSON_AS_TEXT = Set.of("JSON_VALUE", "JSON_EXTRACT_SCALAR");
 
@@ -55,6 +58,15 @@ public class BqToPgDialect extends PostgresqlSqlDialect {
 
         if (JSON_AS_JSON.contains(name) || JSON_AS_TEXT.contains(name)) {
             unparseJsonPath(writer, call, JSON_AS_TEXT.contains(name));
+            return;
+        }
+
+        if (name.equals(AT_TIME_ZONE) && call.operandCount() == 2) {
+            SqlWriter.Frame frame = writer.startList("(", ")");
+            call.operand(0).unparse(writer, 0, 0);
+            writer.keyword("AT TIME ZONE");
+            call.operand(1).unparse(writer, 0, 0);
+            writer.endList(frame);
             return;
         }
 

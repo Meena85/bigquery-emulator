@@ -220,4 +220,18 @@ class Bq2PsqlTest {
         assertEquals("UPDATE \"p$ds\".t SET a = 1 WHERE b = 'x'", bq.translate("UPDATE ds.t SET a = 1 WHERE b = 'x'", "p").replace("\n", " "));
         assertEquals("DELETE FROM \"p$ds\".t WHERE a = 1", bq.translate("DELETE FROM ds.t WHERE a = 1", "p").replace("\n", " "));
     }
+
+    @Test
+    void translateExtractDate() throws SqlParseException {
+        Bq2Psql bq = new Bq2Psql();
+        String translated = bq.translate("SELECT EXTRACT(date FROM alrg_fact_allergies.allergy_active_dtm) as dd FROM `LOCAL.udp.FACT_ALLERGIES` ALRG_FACT_ALLERGIES LIMIT 1", "LOCAL");
+        assertEquals("SELECT CAST(alrg_fact_allergies.allergy_active_dtm AS DATE) AS dd\nFROM \"local$udp\".FACT_ALLERGIES AS ALRG_FACT_ALLERGIES\nFETCH NEXT 1 ROWS ONLY", translated);
+    }
+
+    @Test
+    void translateExtractDateAtTimeZone() throws SqlParseException {
+        Bq2Psql bq = new Bq2Psql();
+        String translated = bq.translate("SELECT EXTRACT(DATE FROM ts AT TIME ZONE 'America/New_York') AS d FROM public.t");
+        assertEquals("SELECT CAST((ts AT TIME ZONE 'America/New_York') AS DATE) AS d\nFROM public.t", translated);
+    }
 }

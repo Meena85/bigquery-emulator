@@ -83,6 +83,8 @@ public class Bq2Psql implements SqlSyntaxConverter {
         String createTableSql = translateCreateTable(bqSql, defaultProject);
         if (createTableSql != null) return createTableSql;
 
+        bqSql = rewriteExtractToCast(bqSql);
+
         SqlParser parser = SqlParser.create(INSERT_WITHOUT_INTO.matcher(bqSql).replaceFirst("$1INTO "), parserConfig);
         SqlNode sqlNode = parser.parseQuery();
 
@@ -192,6 +194,30 @@ public class Bq2Psql implements SqlSyntaxConverter {
         int open = attributes.indexOf('(', at);
         int close = matchingParen(attributes, open);
         return attributes.substring(0, at) + removeOptions(attributes.substring(close + 1));
+    }
+
+    private static final Pattern EXTRACT_CAST_PATTERN =
+            Pattern.compile("(?i)\\bEXTRACT\\s*\\(\\s*(DATE|TIME|DATETIME)\\s+FROM\\b");
+
+    private static final Pattern AT_TIME_ZONE_PATTERN = Pattern.compile("(?is)^(.*)\\s+AT\\s+TIME\\s+ZONE\\s+(.+)$");
+
+    /**
+     * Calcite cannot parse {@code EXTRACT(DATE|TIME|DATETIME FROM expr)}; it is a plain cast in BigQuery terms.
+     * A trailing {@code AT TIME ZONE tz} becomes a marker call that {@link BqToPgDialect} unparses back.
+     */
+    static String rewriteExtractToCast(String sql) {
+        Matcher m = EXTRACT_CAST_PATTERN.matcher(sql);
+        if (!m.find()) return sql;
+        int open = sql.indexOf('(', m.start());
+        int close = matchingParen(sql, open);
+        String type = m.group(1).toUpperCase(Locale.ROOT);
+        String target = type.equals("DATETIME") ? "TIMESTAMP" : type;
+        String arg = rewriteExtractToCast(sql.substring(m.end(), close));
+        Matcher tz = AT_TIME_ZONE_PATTERN.matcher(arg);
+        if (tz.matches())
+            arg = BqToPgDialect.AT_TIME_ZONE + "(" + tz.group(1) + ", " + tz.group(2) + ")";
+        return sql.substring(0, m.start()) + "CAST(" + arg + " AS " + target + ")"
+                + rewriteExtractToCast(sql.substring(close + 1));
     }
 
     private static int matchingParen(String text, int open) {
