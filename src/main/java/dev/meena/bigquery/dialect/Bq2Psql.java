@@ -401,6 +401,13 @@ public class Bq2Psql implements SqlSyntaxConverter {
             String dataset = identifier.names.get(0);
             String table = identifier.names.get(1);
 
+            // Already rewritten to "project$dataset". The shuttle can reach the same FROM node twice (a subquery
+            // in FROM is rewritten by rewriteFromNode and again when the outer select descends into its
+            // children). BigQuery dataset ids cannot contain '$', so this never skips a user-written name.
+            if (dataset.indexOf('$') >= 0) {
+                return identifier;
+            }
+
             return new SqlIdentifier(
                     List.of(Fn.toSchema(defaultProject, dataset), table),
                     identifier.getParserPosition()

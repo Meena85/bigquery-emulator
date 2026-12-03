@@ -47,6 +47,14 @@ class Bq2PsqlTest {
     }
 
     @Test
+    void subqueryInFromIsRewrittenOnce() throws SqlParseException {
+        Bq2Psql bq = new Bq2Psql();
+
+        String translated = bq.translate("SELECT x FROM (SELECT a.id AS x FROM `udp.t` a)", "local");
+        assertEquals("SELECT x\nFROM (SELECT a.id AS x\nFROM \"local$udp\".t AS a)", translated);
+    }
+
+    @Test
     void translateDropTable() throws SqlParseException {
         Bq2Psql bq = new Bq2Psql();
 
